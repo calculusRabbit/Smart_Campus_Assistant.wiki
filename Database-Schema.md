@@ -1,3 +1,7 @@
+[ERD for sca_database_v0.4.0.sql](https://github.com/user-attachments/assets/8deaddff-764c-4c56-9b7c-16cee78e4534)
+
+---
+
 ## Table `schools`
 
 ### Columns
