@@ -1,441 +1,499 @@
 [ERD for sca_database_v0.4.0.sql](https://github.com/user-attachments/assets/8deaddff-764c-4c56-9b7c-16cee78e4534)
 
 ---
+## Notes
+
+- As much database-side validation will be done as possible (in addition to client-side and backend validation), to maximise data accuracy, integrity, and validity.
+  - This is mainly done using constraints and PostGres's POSIX regex.
+- Content deletion is separate from permanent account deletion; deleted_timestamp is used for soft deletion
+- Permanently deleting a student account deletes both the user account and student profile, including reviews, replies, votes, etc. via cascading
+
+### Naming conventions
+
+- Basic convention: start with uppercase letter for table names (entities), and lowercase letter for everything else. Use snake case for multiple words everywhere.
+- For common field names that are one word, use “<table>_field”. For instance, “Locations.location_id”.
+- If multiple words, use the field name (and only add something if they could be confused with other field names). For instance, “Events.event_description”
+- For field names that should be unique across the database, simply use the field name. For instance, “Dining.cuisine”.
+
+***
+
+<br/>
 
 ## Table `schools`
 
 ### Columns
 
-| Name | Type | Constraints |
-|------|------|-------------|
-| `school_id` | `int4` | Primary Identity |
-| `school_name` | `text` |  Unique |
-| `location_id` | `int4` |  Nullable |
+| Name | Type | Constraints | Notes |
+|------|------|-------------|-------|
+| `school_id` | `int4` | Primary Identity |  |
+| `school_name` | `text` | Unique | Max length: 75 |
+| `location_id` | `int4` | Nullable | FK --> Locations(location_id) |
 
 ## Table `users`
 
 ### Columns
 
-| Name | Type | Constraints |
-|------|------|-------------|
-| `username` | `text` | Primary |
-| `account_type` | `text` |  Nullable |
-| `hashed_password` | `text` |  |
-| `created_timestamp` | `timestamptz` |  Nullable |
-| `deleted_timestamp` | `timestamptz` |  Nullable |
+| Name | Type | Constraints | Notes |
+|------|------|-------------|-------|
+| `username` | `text` | Primary | Length: 5–30 |
+| `account_type` | `text` | Nullable | "admin" / "student" |
+| `hashed_password` | `text` |  |  |
+| `created_timestamp` | `timestamptz` | Nullable |  |
+| `deleted_timestamp` | `timestamptz` | Nullable |  |
 
 ## Table `departments`
 
 ### Columns
 
-| Name | Type | Constraints |
-|------|------|-------------|
-| `department_id` | `int4` | Primary Identity |
-| `school_id` | `int4` |  Nullable |
-| `department_name` | `text` |  Nullable |
-| `department_code` | `text` |  Nullable |
+| Name | Type | Constraints | Notes |
+|------|------|-------------|-------|
+| `department_id` | `int4` | Primary Identity |  |
+| `school_id` | `int4` | Nullable | FK --> Schools(school_id) |
+| `department_name` | `text` | Nullable | e.g. "School of Computing", Max length: 50 |
+| `department_code` | `text` | Nullable | e.g. "CS", "AC", Max length: 14 |
+
+- Unique: school_id + department_name, school_id + department_code
 
 ## Table `locations`
 
 ### Columns
 
-| Name | Type | Constraints |
-|------|------|-------------|
-| `location_id` | `int4` | Primary Identity |
-| `open_hours` | `jsonb` |  Nullable |
-| `address_street` | `text` |  Nullable |
-| `address_room` | `text` |  Nullable |
-| `city` | `text` |  Nullable |
-| `state_code` | `bpchar` |  Nullable |
-| `zipcode` | `varchar` |  Nullable |
-| `location_notes` | `text` |  Nullable |
-| `location_status` | `text` |  Nullable |
-| `on_campus` | `bool` |  |
-| `school_id` | `int4` |  Nullable |
-| `department_id` | `int4` |  Nullable |
+| Name | Type | Constraints | Notes |
+|------|------|-------------|-------|
+| `location_id` | `int4` | Primary Identity |  |
+| `open_hours` | `jsonb` | Nullable | See example below |
+| `address_street` | `text` | Nullable | NULL for virtual events, Max length: 49 |
+| `address_room` | `text` | Nullable | Max length: 9 |
+| `city` | `text` | Nullable | NULL for virtual events, Max length: 40 |
+| `state_code` | `bpchar(2)` | Nullable | 2-letter uppercase state code |
+| `zipcode` | `varchar(10)` | Nullable | 5-digit ZIP, optional 4-digit extension |
+| `location_notes` | `text` | Nullable | Special info about location, Max length: 249 |
+| `location_status` | `text` | Nullable | "active" / "closed permanently" / "closed temporarily" |
+| `on_campus` | `bool` |  |  |
+| `school_id` | `int4` | Nullable | FK --> Schools(school_id), University associated with / near location |
+| `department_id` | `int4` | Nullable | FK --> Departments(department_id), Associated department, e.g. for offices |
+
+- open_hours: E.g. M–F 9 am–12 pm, 1 pm–5 pm; Sat 9 am–2 pm; Sun closed (0 = Sunday):
+  - `[{"days": [0], "times": []}, {"days": [1,2,3,4,5], "times": [["09:00", "12:00"], ["13:00", "17:00"]]}, {"days": [6], "times": [["09:00", "14:00"]]}]`
 
 ## Table `events`
 
 ### Columns
 
-| Name | Type | Constraints |
-|------|------|-------------|
-| `event_id` | `int4` | Primary Identity |
-| `event_name` | `text` |  |
-| `event_time` | `tstzmultirange` |  Nullable |
-| `time_recurring` | `jsonb` |  Nullable |
-| `event_location` | `int4` |  Nullable |
-| `event_description` | `text` |  Nullable |
-| `event_creator` | `text` |  Nullable |
-| `event_tags` | `_text` |  Nullable |
-| `event_department` | `int4` |  Nullable |
-| `only_students` | `bool` |  Nullable |
-| `event_images` | `_text` |  Nullable |
-| `public_cost` | `numeric` |  Nullable |
-| `student_cost` | `numeric` |  Nullable |
-| `event_org` | `text` |  Nullable |
-| `event_source` | `text` |  Nullable |
-| `source_id` | `text` |  Nullable |
-| `source_url` | `text` |  Nullable |
-| `event_cost` | `text` |  Nullable |
-| `event_location_text` | `text` |  Nullable |
+| Name | Type | Constraints | Notes |
+|------|------|-------------|-------|
+| `event_id` | `int4` | Primary Identity |  |
+| `event_name` | `text` |  | Max length: 150 |
+| `event_time` | `tstzmultirange` | Nullable | Date/time ranges, supports breaks and multi-day events |
+| `time_recurring` | `jsonb` | Nullable | Recurring events, see example below |
+| `event_location` | `int4` | Nullable | FK --> Locations(location_id) |
+| `event_description` | `text` | Nullable | Max length: 500 |
+| `event_creator` | `text` | Nullable | FK --> Users(username) |
+| `event_tags` | `_text` | Nullable | e.g. "academic", "free food", "free with student ID" |
+| `event_department` | `int4` | Nullable | FK --> Departments(department_id) |
+| `only_students` | `bool` | Nullable |  |
+| `event_images` | `_text` | Nullable | Max 15 items |
+| `public_cost` | `numeric(8,2)` | Nullable | -1.00 for a price range |
+| `student_cost` | `numeric(8,2)` | Nullable | -1.00 for a price range |
+| `event_org` | `text` | Nullable | Max length: 100 |
+| `event_source` | `text` | Nullable | Max length: 75 |
+| `source_id` | `text` | Nullable | Max length: 100 |
+| `source_url` | `text` | Nullable | Max length: 300 |
+| `event_cost` | `text` | Nullable | Free-text cost, e.g. price range, Max length: 100 |
+| `event_location_text` | `text` | Nullable | Free-text location from source, Max length: 200 |
+
+- Exactly one of event_time / time_recurring, event_time must be non-null
+- Unique: event_source + source_id
+
+- time_recurring: E.g. Taco Tuesday/Thursday, 4/14/26–12/31/26 (inclusive):
+  - `{"start": "2026-04-14", "end": "2026-12-31", "schedule": [{"days": [2,4], "times": [["12:00", "14:00"]]}]}`
 
 ## Table `dining`
 
 ### Columns
 
-| Name | Type | Constraints |
-|------|------|-------------|
-| `dining_id` | `int4` | Primary Identity |
-| `dining_name` | `text` |  |
-| `location_id` | `int4` |  Nullable |
-| `cuisine` | `_text` |  Nullable |
-| `reservations` | `bool` |  Nullable |
-| `event_status` | `bool` |  Nullable |
+| Name | Type | Constraints | Notes |
+|------|------|-------------|-------|
+| `dining_id` | `int4` | Primary Identity |  |
+| `dining_name` | `text` |  | Max length: 75 |
+| `location_id` | `int4` | Nullable | FK --> Locations(location_id) |
+| `cuisine` | `_text` | Nullable | e.g. "indian", "chinese", "korean" |
+| `reservations` | `bool` | Nullable | Accepts reservations? |
+| `event_status` | `bool` | Nullable | Open to hosting events? |
 
 ## Table `courses`
 
 ### Columns
 
-| Name | Type | Constraints |
-|------|------|-------------|
-| `course_id` | `int4` | Primary Identity |
-| `course_code` | `varchar` |  |
-| `department_id` | `int4` |  |
-| `course_number` | `varchar` |  |
-| `course_name` | `text` |  |
-| `course_description` | `text` |  Nullable |
-| `course_credits` | `float4` |  |
+| Name | Type | Constraints | Notes |
+|------|------|-------------|-------|
+| `course_id` | `int4` | Primary Identity |  |
+| `course_code` | `varchar(15)` |  | e.g. "CS", "BIO", "HUM" |
+| `department_id` | `int4` |  | FK --> Departments(department_id) |
+| `course_number` | `varchar(10)` |  | e.g. "400", "797W", "898AB" |
+| `course_name` | `text` |  | Max length: 75 |
+| `course_description` | `text` | Nullable | Max length: 500 |
+| `course_credits` | `float4` |  | 0–50, fractional credits allowed |
+
+- Unique: department_id + course_code + course_number
 
 ## Table `sessions`
 
 ### Columns
 
-| Name | Type | Constraints |
-|------|------|-------------|
-| `session_id` | `int4` | Primary Identity |
-| `school_id` | `int4` |  |
-| `session_name` | `text` |  |
-| `academic_year` | `int2` |  |
-| `session_start` | `date` |  |
-| `session_end` | `date` |  |
+| Name | Type | Constraints | Notes |
+|------|------|-------------|-------|
+| `session_id` | `int4` | Primary Identity |  |
+| `school_id` | `int4` |  | FK --> Schools(school_id) |
+| `session_name` | `text` |  | e.g. "fall", "spring", "summer session I", Max length: 50 |
+| `academic_year` | `int2` |  | Session start year, min: 1960 |
+| `session_start` | `date` |  | First day (inclusive) |
+| `session_end` | `date` |  | Last day (inclusive), after session_start |
+
+- Unique: school_id + session_name + academic_year
 
 ## Table `instructors`
 
 ### Columns
 
-| Name | Type | Constraints |
-|------|------|-------------|
-| `instructor_id` | `int4` | Primary Identity |
-| `instructor_fname` | `text` |  |
-| `instructor_lnames` | `text` |  |
-| `instructor_department` | `int4` |  |
-| `instructor_email` | `text` |  Unique |
-| `instructor_office` | `int4` |  Nullable |
-| `instructor_hours` | `jsonb` |  Nullable |
+| Name | Type | Constraints | Notes |
+|------|------|-------------|-------|
+| `instructor_id` | `int4` | Primary Identity |  |
+| `instructor_fname` | `text` |  | Max length: 29 |
+| `instructor_lnames` | `text` |  | Max length: 49 |
+| `instructor_department` | `int4` |  | FK --> Departments(department_id) |
+| `instructor_email` | `text` | Unique | .edu email |
+| `instructor_office` | `int4` | Nullable | FK --> Locations(location_id) |
+| `instructor_hours` | `jsonb` | Nullable | Same format as locations.open_hours |
 
 ## Table `offerings`
 
 ### Columns
 
-| Name | Type | Constraints |
-|------|------|-------------|
-| `offering_id` | `int4` | Primary Identity |
-| `course_crn` | `varchar` |  Nullable |
-| `course_id` | `int4` |  |
-| `school_id` | `int4` |  |
-| `location_id` | `int4` |  Nullable |
-| `class_timings` | `jsonb` |  Nullable |
-| `offering_session` | `int4` |  |
-| `primary_instructor` | `int4` |  Nullable |
-| `secondary_instructor` | `int4` |  Nullable |
+| Name | Type | Constraints | Notes |
+|------|------|-------------|-------|
+| `offering_id` | `int4` | Primary Identity |  |
+| `course_crn` | `varchar(10)` | Nullable | Text to preserve leading zeros |
+| `course_id` | `int4` |  | FK --> Courses(course_id) |
+| `school_id` | `int4` |  | FK --> Schools(school_id) |
+| `location_id` | `int4` | Nullable | FK --> Locations(location_id) |
+| `class_timings` | `jsonb` | Nullable | Same format as locations.open_hours, NULL for asynchronous classes |
+| `offering_session` | `int4` |  | FK --> Sessions(session_id) |
+| `primary_instructor` | `int4` | Nullable | FK --> Instructors(instructor_id) |
+| `secondary_instructor` | `int4` | Nullable | FK --> Instructors(instructor_id) |
+
+- Unique: offering_session + course_crn
+- offering_session must belong to school_id
+- primary_instructor and secondary_instructor must be different
 
 ## Table `students`
 
 ### Columns
 
-| Name | Type | Constraints |
-|------|------|-------------|
-| `student_id` | `int4` | Primary Identity |
-| `username` | `text` |  Unique |
-| `first_name` | `text` |  |
-| `last_names` | `text` |  |
-| `dob` | `date` |  |
-| `email` | `text` |  Unique |
-| `edu_email` | `text` |  Nullable Unique |
-| `zipcode` | `varchar` |  Nullable |
-| `latitude_approx` | `float4` |  Nullable |
-| `longitude_approx` | `float4` |  Nullable |
-| `account_status` | `text` |  |
-| `created_at` | `timestamptz` |  Nullable |
-| `interests` | `_text` |  Nullable |
-| `likes_free_text` | `text` |  Nullable |
-| `dislikes` | `_text` |  Nullable |
-| `account_denied` | `int4` |  Nullable |
-| `deleted_timestamp` | `timestamptz` |  Nullable |
+| Name | Type | Constraints | Notes |
+|------|------|-------------|-------|
+| `student_id` | `int4` | Primary Identity |  |
+| `username` | `text` | Unique | FK --> Users(username) |
+| `first_name` | `text` |  | Max length: 30 |
+| `last_names` | `text` |  | Max length: 50 |
+| `dob` | `date` |  | Min: 1940-01-01, age 14+ validated in backend |
+| `email` | `text` | Unique |  |
+| `edu_email` | `text` | Nullable Unique | .edu email |
+| `zipcode` | `varchar(10)` | Nullable | 5-digit ZIP, optional 4-digit extension |
+| `latitude_approx` | `float4` | Nullable | Rounded to 2 decimal places for privacy |
+| `longitude_approx` | `float4` | Nullable | Rounded to 2 decimal places for privacy |
+| `account_status` | `text` |  | "pending" / "open" / "denied" / "closed" |
+| `created_at` | `timestamptz` | Nullable |  |
+| `interests` | `_text` | Nullable | Max 50 items |
+| `likes_free_text` | `text` | Nullable | Max length: 200 |
+| `dislikes` | `_text` | Nullable | Max 50 items |
+| `account_denied` | `int4` | Nullable | Number of authentication denials, min: 0 |
+| `deleted_timestamp` | `timestamptz` | Nullable |  |
+
+- zipcode or both latitude_approx and longitude_approx required
 
 ## Table `enrolments`
 
 ### Columns
 
-| Name | Type | Constraints |
-|------|------|-------------|
-| `enrolment_id` | `int4` | Primary Identity |
-| `student_id` | `int4` |  |
-| `school_id` | `int4` |  |
-| `majors` | `_text` |  Nullable |
-| `minors` | `_text` |  Nullable |
-| `is_primary` | `bool` |  |
-| `degree_seeking` | `bool` |  |
-| `first_semester` | `int4` |  Nullable |
-| `last_semester` | `int4` |  Nullable |
+| Name | Type | Constraints | Notes |
+|------|------|-------------|-------|
+| `enrolment_id` | `int4` | Primary Identity |  |
+| `student_id` | `int4` |  | FK --> Students(student_id) |
+| `school_id` | `int4` |  | FK --> Schools(school_id) |
+| `majors` | `_text` | Nullable |  |
+| `minors` | `_text` | Nullable |  |
+| `is_primary` | `bool` |  | Primary university, default: true |
+| `degree_seeking` | `bool` |  | Default: true |
+| `first_semester` | `int4` | Nullable | FK --> Sessions(session_id), First session at school |
+| `last_semester` | `int4` | Nullable | FK --> Sessions(session_id), Anticipated last session at school |
+
+- Unique: student_id + school_id
+- At most one primary enrolment per student
+- first_semester / last_semester must belong to school_id
 
 ## Table `deadlines`
 
 ### Columns
 
-| Name | Type | Constraints |
-|------|------|-------------|
-| `deadline_id` | `int4` | Primary Identity |
-| `student_id` | `int4` |  Nullable |
-| `deadline_action` | `text` |  |
-| `deadline_datetime` | `timestamptz` |  |
-| `deadline_description` | `text` |  Nullable |
+| Name | Type | Constraints | Notes |
+|------|------|-------------|-------|
+| `deadline_id` | `int4` | Primary Identity |  |
+| `student_id` | `int4` | Nullable | FK --> Students(student_id) |
+| `deadline_action` | `text` |  |  |
+| `deadline_datetime` | `timestamptz` |  |  |
+| `deadline_description` | `text` | Nullable |  |
 
 ## Table `reviews_generic`
 
 ### Columns
 
-| Name | Type | Constraints |
-|------|------|-------------|
-| `review_id` | `int4` | Primary Identity |
-| `student_id` | `int4` |  |
-| `school_id` | `int4` |  |
-| `rating` | `numeric` |  |
-| `review_tags` | `_text` |  Nullable |
-| `review_title` | `text` |  |
-| `review_comment` | `text` |  |
-| `upvote_count` | `int4` |  |
-| `downvote_count` | `int4` |  |
-| `anonymous` | `bool` |  |
-| `anonymous_username` | `text` |  Nullable |
-| `submitted` | `timestamptz` |  |
-| `attachments` | `_text` |  Nullable |
-| `deleted_timestamp` | `timestamptz` |  Nullable |
+| Name | Type | Constraints | Notes |
+|------|------|-------------|-------|
+| `review_id` | `int4` | Primary Identity |  |
+| `student_id` | `int4` |  | FK --> Students(student_id) |
+| `school_id` | `int4` |  | FK --> Schools(school_id) |
+| `rating` | `numeric` |  | 1–5, increments of 0.5 |
+| `review_tags` | `_text` | Nullable |  |
+| `review_title` | `text` |  | Max length: 40 |
+| `review_comment` | `text` |  | Max length: 500 |
+| `upvote_count` | `int4` |  |  |
+| `downvote_count` | `int4` |  |  |
+| `anonymous` | `bool` |  |  |
+| `anonymous_username` | `text` | Nullable | e.g. "Campus_Reviewer07", max length: 35 |
+| `submitted` | `timestamptz` |  |  |
+| `attachments` | `_text` | Nullable | Max 5 items |
+| `deleted_timestamp` | `timestamptz` | Nullable |  |
 
 ## Table `review_replies`
 
 ### Columns
 
-| Name | Type | Constraints |
-|------|------|-------------|
-| `reply_id` | `int4` | Primary Identity |
-| `review_id` | `int4` |  |
-| `parent_id` | `int4` |  Nullable |
-| `replier_id` | `int4` |  |
-| `anonymous_reply` | `bool` |  |
-| `anonymous_username` | `text` |  Nullable |
-| `reply_content` | `text` |  |
-| `reply_attachments` | `_text` |  Nullable |
-| `upvote_count` | `int4` |  |
-| `downvote_count` | `int4` |  |
-| `reply_time` | `timestamptz` |  |
+| Name | Type | Constraints | Notes |
+|------|------|-------------|-------|
+| `reply_id` | `int4` | Primary Identity |  |
+| `review_id` | `int4` |  | FK --> Reviews_generic(review_id) |
+| `parent_id` | `int4` | Nullable | FK --> Review_replies(reply_id), Parent reply, NULL for top-level comments |
+| `replier_id` | `int4` |  | FK --> Students(student_id) |
+| `anonymous_reply` | `bool` |  |  |
+| `anonymous_username` | `text` | Nullable | Same format as reviews_generic.anonymous_username, max length: 35 |
+| `reply_content` | `text` |  | Max length: 250 |
+| `reply_attachments` | `_text` | Nullable | Max 2 items |
+| `upvote_count` | `int4` |  |  |
+| `downvote_count` | `int4` |  |  |
+| `reply_time` | `timestamptz` |  |  |
+
+- parent_id must belong to the same review
 
 ## Table `review_votes`
 
 ### Columns
 
-| Name | Type | Constraints |
-|------|------|-------------|
-| `vote_id` | `int4` | Primary Identity |
-| `review_id` | `int4` |  Nullable |
-| `reply_id` | `int4` |  Nullable |
-| `voter_id` | `int4` |  |
-| `is_upvote` | `bool` |  |
-| `vote_time` | `timestamptz` |  |
+| Name | Type | Constraints | Notes |
+|------|------|-------------|-------|
+| `vote_id` | `int4` | Primary Identity |  |
+| `review_id` | `int4` | Nullable | FK --> Reviews_generic(review_id) |
+| `reply_id` | `int4` | Nullable | FK --> Review_replies(reply_id) |
+| `voter_id` | `int4` |  | FK --> Students(student_id) |
+| `is_upvote` | `bool` |  | true = upvote, false = downvote |
+| `vote_time` | `timestamptz` |  |  |
+
+- Exactly one of review_id/reply_id
+- One vote per student per review/reply
 
 ## Table `reviews_educational`
 
 ### Columns
 
-| Name | Type | Constraints |
-|------|------|-------------|
-| `review_id` | `int4` | Primary |
-| `student_id` | `int4` |  |
-| `offering_id` | `int4` |  Nullable |
-| `instructor_id` | `int4` |  Nullable |
-| `department_id` | `int4` |  Nullable |
-| `class_method` | `text` |  Nullable |
-| `student_tips` | `text` |  Nullable |
+| Name | Type | Constraints | Notes |
+|------|------|-------------|-------|
+| `review_id` | `int4` | Primary | FK --> Reviews_generic(review_id) |
+| `student_id` | `int4` |  | FK --> Students(student_id) |
+| `offering_id` | `int4` | Nullable | FK --> Offerings(offering_id) |
+| `instructor_id` | `int4` | Nullable | FK --> Instructors(instructor_id) |
+| `department_id` | `int4` | Nullable | FK --> Departments(department_id) |
+| `class_method` | `text` | Nullable | "in-person" / "hybrid" / "online" / "online with in-person exams" |
+| `student_tips` | `text` | Nullable | Max length: 100 |
+
+- At least one of: offering_id, instructor_id, department_id
+- student_id must match the generic review author
 
 ## Table `reviews_dining`
 
 ### Columns
 
-| Name | Type | Constraints |
-|------|------|-------------|
-| `review_id` | `int4` | Primary |
-| `dining_id` | `int4` |  |
-| `ordered_items` | `_text` |  |
-| `diner_count` | `int4` |  Nullable |
-| `spent_range` | `int4range` |  |
-| `order_method` | `text` |  |
-| `cleanliness_rating` | `numeric` |  Nullable |
-| `service_rating` | `numeric` |  Nullable |
-| `spiciness_rating` | `numeric` |  Nullable |
-| `recommended_food` | `_text` |  Nullable |
-| `avoid_food` | `_text` |  Nullable |
-| `accommodates_diets` | `_text` |  Nullable |
-| `drive_through` | `bool` |  Nullable |
-| `quick_service` | `bool` |  Nullable |
-| `recommend_couples` | `bool` |  Nullable |
-| `recommend_groups` | `bool` |  Nullable |
+| Name | Type | Constraints | Notes |
+|------|------|-------------|-------|
+| `review_id` | `int4` | Primary | FK --> Reviews_generic(review_id) |
+| `dining_id` | `int4` |  | FK --> Dining(dining_id) |
+| `ordered_items` | `_text` |  | Item names, Min 1 item |
+| `diner_count` | `int4` | Nullable | Min: 1, default: 1 |
+| `spent_range` | `int4range` |  | Spending range, e.g. 10–20 |
+| `order_method` | `text` |  | "dine-in" / "drive-through" / "pickup" / "delivery" / "other app delivery" |
+| `cleanliness_rating` | `numeric` | Nullable | 1–5, increments of 0.5 |
+| `service_rating` | `numeric` | Nullable | 1–5, increments of 0.5 |
+| `spiciness_rating` | `numeric` | Nullable | 1–5, increments of 0.5 |
+| `recommended_food` | `_text` | Nullable |  |
+| `avoid_food` | `_text` | Nullable |  |
+| `accommodates_diets` | `_text` | Nullable | See dietary tags below |
+| `drive_through` | `bool` | Nullable |  |
+| `quick_service` | `bool` | Nullable |  |
+| `recommend_couples` | `bool` | Nullable |  |
+| `recommend_groups` | `bool` | Nullable |  |
+
+- accommodates_diets: "halal", "vegan", "vegetarian", "hindu", "pescetarian", "kosher", "lactose-intolerant", "gluten-free"
 
 ## Table `dining_items`
 
 ### Columns
 
-| Name | Type | Constraints |
-|------|------|-------------|
-| `item_id` | `int4` | Primary Identity |
-| `dining_id` | `int4` |  |
-| `item_name` | `text` |  |
-| `item_price` | `numeric` |  |
-| `item_calories` | `int4` |  Nullable |
-| `item_ingredients` | `_text` |  Nullable |
-| `dietary_tags` | `_text` |  Nullable |
-| `entered_by` | `text` |  Nullable |
+| Name | Type | Constraints | Notes |
+|------|------|-------------|-------|
+| `item_id` | `int4` | Primary Identity |  |
+| `dining_id` | `int4` |  | FK --> Dining(dining_id) |
+| `item_name` | `text` |  | Max length: 99 |
+| `item_price` | `numeric(8,2)` |  | > 0 |
+| `item_calories` | `int4` | Nullable | 1–8000 kcal |
+| `item_ingredients` | `_text` | Nullable |  |
+| `dietary_tags` | `_text` | Nullable | Same tags as reviews_dining.accommodates_diets |
+| `entered_by` | `text` | Nullable | FK --> Users(username) |
 
 ## Table `reviews_resources`
 
 ### Columns
 
-| Name | Type | Constraints |
-|------|------|-------------|
-| `review_id` | `int4` | Primary |
-| `resource_type` | `text` |  |
-| `campus_staff` | `_text` |  Nullable |
+| Name | Type | Constraints | Notes |
+|------|------|-------------|-------|
+| `review_id` | `int4` | Primary | FK --> Reviews_generic(review_id) |
+| `resource_type` | `text` |  | "academic" / "campus facilities" / "tech support" / "parking" / "internet/WiFi" / "management" / "club/org" / "fundraising" |
+| `campus_staff` | `_text` | Nullable | Named campus staff |
 
 ## Table `authentications`
 
 ### Columns
 
-| Name | Type | Constraints |
-|------|------|-------------|
-| `authentication_id` | `int4` | Primary Identity |
-| `student_id` | `int4` |  |
-| `status` | `text` |  |
-| `documents` | `_text` |  Nullable |
-| `admin_message` | `text` |  Nullable |
-| `submitted_time` | `timestamptz` |  |
-| `reviewed_time` | `timestamptz` |  Nullable |
-| `last_resend` | `timestamptz` |  Nullable |
-| `resend_count` | `int4` |  Nullable |
+| Name | Type | Constraints | Notes |
+|------|------|-------------|-------|
+| `authentication_id` | `int4` | Primary Identity |  |
+| `student_id` | `int4` |  | FK --> Students(student_id) |
+| `status` | `text` |  | "pending" / "approved" / "denied" |
+| `documents` | `_text` | Nullable | Max 5 items |
+| `admin_message` | `text` | Nullable | Max length: 250 |
+| `submitted_time` | `timestamptz` |  |  |
+| `reviewed_time` | `timestamptz` | Nullable | At or after submitted_time |
+| `last_resend` | `timestamptz` | Nullable |  |
+| `resend_count` | `int4` | Nullable | Min: 0 |
+
+- documents cleared after "pending" --> "approved" / "denied", denial increments students.account_denied
 
 ## Table `notifications`
 
 ### Columns
 
-| Name | Type | Constraints |
-|------|------|-------------|
-| `notification_id` | `int4` | Primary Identity |
-| `username` | `text` |  |
-| `notification_title` | `text` |  |
-| `notification_message` | `text` |  Nullable |
-| `sent_time` | `timestamptz` |  |
-| `read_time` | `timestamptz` |  Nullable |
+| Name | Type | Constraints | Notes |
+|------|------|-------------|-------|
+| `notification_id` | `int4` | Primary Identity |  |
+| `username` | `text` |  | FK --> Users(username) |
+| `notification_title` | `text` |  | Max length: 50 |
+| `notification_message` | `text` | Nullable | Max length: 500 |
+| `sent_time` | `timestamptz` |  |  |
+| `read_time` | `timestamptz` | Nullable | NULL if unread, at or after sent_time |
 
 ## Table `groups`
 
 ### Columns
 
-| Name | Type | Constraints |
-|------|------|-------------|
-| `group_id` | `int4` | Primary Identity |
-| `group_name` | `text` |  |
-| `group_description` | `text` |  Nullable |
-| `group_owner` | `text` |  Nullable |
-| `is_verified` | `bool` |  Nullable |
-| `created_at` | `date` |  Nullable |
-| `school_id` | `int4` |  Nullable |
-| `department_id` | `int4` |  Nullable |
-| `group_type` | `text` |  |
-| `group_contact` | `jsonb` |  Nullable |
-| `group_links` | `jsonb` |  Nullable |
-| `source` | `text` |  Nullable |
-| `source_id` | `text` |  Nullable |
+| Name | Type | Constraints | Notes |
+|------|------|-------------|-------|
+| `group_id` | `int4` | Primary Identity |  |
+| `group_name` | `text` |  | Max length: 75 |
+| `group_description` | `text` | Nullable |  |
+| `group_owner` | `text` | Nullable | FK --> Users(username) |
+| `is_verified` | `bool` | Nullable |  |
+| `created_at` | `date` | Nullable |  |
+| `school_id` | `int4` | Nullable | FK --> Schools(school_id) |
+| `department_id` | `int4` | Nullable | FK --> Departments(department_id) |
+| `group_type` | `text` |  | "class" / "club" / "year" / "major" / "college" / "other" |
+| `group_contact` | `jsonb` | Nullable | e.g. "email", "phone_number", "contact_name" |
+| `group_links` | `jsonb` | Nullable | e.g. "website", "instagram", "facebook" |
+| `source` | `text` | Nullable | Max length: 75 |
+| `source_id` | `text` | Nullable | Max length: 100 |
+
+- Unique: source + source_id
 
 ## Table `memberships`
 
 ### Columns
 
-| Name | Type | Constraints |
-|------|------|-------------|
-| `username` | `text` | Primary |
-| `group_id` | `int4` | Primary |
-| `roles` | `_text` |  Nullable |
-| `membership_start` | `timestamptz` |  |
-| `membership_end` | `timestamptz` |  Nullable |
-| `membership_status` | `text` |  |
-| `documents` | `_text` |  Nullable |
+| Name | Type | Constraints | Notes |
+|------|------|-------------|-------|
+| `username` | `text` | Primary | FK --> Users(username) |
+| `group_id` | `int4` | Primary | FK --> Groups(group_id) |
+| `roles` | `_text` | Nullable | e.g. "member", "owner" |
+| `membership_start` | `timestamptz` |  |  |
+| `membership_end` | `timestamptz` | Nullable | At or after membership_start |
+| `membership_status` | `text` |  | "active" / "pending" / "denied" / "cancelled" |
+| `documents` | `_text` | Nullable | Proof of membership |
 
 ## Table `registrations`
 
 ### Columns
 
-| Name | Type | Constraints |
-|------|------|-------------|
-| `student_id` | `int4` | Primary |
-| `offering_id` | `int4` | Primary |
-| `study_group` | `bool` |  Nullable |
-| `auditing` | `bool` |  Nullable |
+| Name | Type | Constraints | Notes |
+|------|------|-------------|-------|
+| `student_id` | `int4` | Primary | FK --> Students(student_id) |
+| `offering_id` | `int4` | Primary | FK --> Offerings(offering_id) |
+| `study_group` | `bool` | Nullable | Wants a study group/buddy? |
+| `auditing` | `bool` | Nullable |  |
 
 ## Table `event_responses`
 
 ### Columns
 
-| Name | Type | Constraints |
-|------|------|-------------|
-| `response_id` | `int4` | Primary Identity |
-| `username` | `text` |  |
-| `event_id` | `int4` |  |
-| `response_time` | `timestamptz` |  |
-| `user_action` | `text` |  |
+| Name | Type | Constraints | Notes |
+|------|------|-------------|-------|
+| `response_id` | `int4` | Primary Identity |  |
+| `username` | `text` |  | FK --> Users(username) |
+| `event_id` | `int4` |  | FK --> Events(event_id) |
+| `response_time` | `timestamptz` |  |  |
+| `user_action` | `text` |  | "saved" / "dismissed" / "opened" |
 
 ## Table `scraped_information`
 
 ### Columns
 
-| Name | Type | Constraints |
-|------|------|-------------|
-| `chunk_id` | `int4` | Primary Identity |
-| `source_urls` | `_text` |  |
-| `content` | `text` |  |
-| `embedding` | `vector` |  Nullable |
-| `information_title` | `text` |  Nullable |
-| `content_hash` | `text` |  Nullable |
-| `scraped_timestamp` | `timestamptz` |  Nullable |
+| Name | Type | Constraints | Notes |
+|------|------|-------------|-------|
+| `chunk_id` | `int4` | Primary Identity |  |
+| `source_urls` | `_text` |  |  |
+| `content` | `text` |  |  |
+| `embedding` | `vector` | Nullable | 384 dimensions |
+| `information_title` | `text` | Nullable | Max length: 100 |
+| `content_hash` | `text` | Nullable |  |
+| `scraped_timestamp` | `timestamptz` | Nullable |  |
 
 ## Table `event_embeddings`
 
 ### Columns
 
-| Name | Type | Constraints |
-|------|------|-------------|
-| `event_id` | `int4` | Primary |
-| `embedding` | `vector` |  |
-| `embed_text_hash` | `text` |  |
-| `model_name` | `text` |  |
-| `embedded_at` | `timestamptz` |  Nullable |
+| Name | Type | Constraints | Notes |
+|------|------|-------------|-------|
+| `event_id` | `int4` | Primary | FK --> Events(event_id) |
+| `embedding` | `vector` |  | 384 dimensions |
+| `embed_text_hash` | `text` |  | |
+| `model_name` | `text` |  | Embedding model |
+| `embedded_at` | `timestamptz` | Nullable |  |
 
 ## Table `attendance`
 
 ### Columns
 
-| Name | Type | Constraints |
-|------|------|-------------|
-| `student_id` | `int4` | Primary |
-| `offering_id` | `int4` | Primary |
-| `attendance_date` | `date` | Primary |
-| `student_present` | `bool` |  |
+| Name | Type | Constraints | Notes |
+|------|------|-------------|-------|
+| `student_id` | `int4` | Primary | FK --> Students(student_id) |
+| `offering_id` | `int4` | Primary | FK --> Offerings(offering_id) |
+| `attendance_date` | `date` | Primary |  |
+| `student_present` | `bool` |  |  |
+
+- Registration required for student_id + offering_id
 
