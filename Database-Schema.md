@@ -132,7 +132,7 @@
 | `department_id` | `int4` |  | FK --> Departments(department_id) |
 | `course_number` | `varchar(10)` |  | e.g. "400", "797W", "898AB" |
 | `course_name` | `text` |  | Max length: 75 |
-| `course_description` | `text` | Nullable | Max length: 500 |
+| `course_description` | `text` | Nullable | Max length: 1000 |
 | `course_credits` | `float4` |  | 0–50, fractional credits allowed |
 
 - Unique: department_id + course_code + course_number
