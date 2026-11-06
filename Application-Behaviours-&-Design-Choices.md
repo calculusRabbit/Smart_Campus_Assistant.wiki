@@ -26,4 +26,4 @@
 
 ## Recommendations / Responses
 - Recommendations are given based on user interests, profile, weather (via [NWS API](https://www.weather.gov/documentation/services-web-api)), and event content and context (and inferences made by the ML recommendation engine and the AI chatbot).
-- Each recommendation and response will be accompanied by links to the content on the platform (if one exists), links to the source(s) of the information (e.g. for events, this could be the event portal; for information, it could be the university webpage)
+- Each recommendation and response will be accompanied by links to the content on the platform (if one exists), links to the source(s) of the information (e.g. for events, this could be the event portal; for information, it could be the university webpage), and a confidence score from 1-100 (1 meaning not at all confident of the suggestion / response accuracy, 100 being completely confident).
