@@ -197,7 +197,6 @@
 | `first_name` | `text` |  | Max length: 30 |
 | `last_names` | `text` |  | Max length: 50 |
 | `dob` | `date` |  | Min: 1940-01-01, age 14+ validated in backend |
-| `email` | `text` | Unique |  |
 | `edu_email` | `text` | Nullable Unique | .edu email |
 | `zipcode` | `varchar(10)` | Nullable | 5-digit ZIP, optional 4-digit extension |
 | `latitude_approx` | `float4` | Nullable | Rounded to 2 decimal places for privacy |
