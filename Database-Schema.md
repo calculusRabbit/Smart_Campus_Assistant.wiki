@@ -1,12 +1,10 @@
-[ERD for sca_database_v0.4.0.sql](https://github.com/user-attachments/assets/8deaddff-764c-4c56-9b7c-16cee78e4534)
-
----
 ## Notes
 
 - As much database-side validation will be done as possible (in addition to client-side and backend validation), to maximise data accuracy, integrity, and validity.
   - This is mainly done using constraints and PostGres's POSIX regex.
 - Content deletion is separate from permanent account deletion; deleted_timestamp is used for soft deletion
 - Permanently deleting a student account deletes both the user account and student profile, including reviews, replies, votes, etc. via cascading
+- Usernames are case-insensitive (unique index on lower(username))
 
 ### Naming conventions
 
@@ -26,8 +24,9 @@
 | Name | Type | Constraints | Notes |
 |------|------|-------------|-------|
 | `school_id` | `int4` | Primary Identity |  |
-| `school_name` | `text` | Unique | Max length: 75 |
+| `school_name` | `text` | Unique | Max length: 150 |
 | `location_id` | `int4` | Nullable | FK --> Locations(location_id) |
+| `scorecard_id` | `int4` | Nullable Unique | College Scorecard ID |
 
 ## Table `users`
 
@@ -35,11 +34,12 @@
 
 | Name | Type | Constraints | Notes |
 |------|------|-------------|-------|
-| `username` | `text` | Primary | Length: 5–30 |
+| `username` | `text` | Primary | Length: 5–30, case-insensitive unique |
 | `account_type` | `text` | Nullable | "admin" / "student" |
 | `hashed_password` | `text` |  |  |
 | `created_timestamp` | `timestamptz` | Nullable |  |
 | `deleted_timestamp` | `timestamptz` | Nullable |  |
+| `self_deactivated` | `bool` |  | Default: false, preserves student verification status if they deactivate their own account |
 
 ## Table `departments`
 
@@ -208,8 +208,12 @@
 | `dislikes` | `_text` | Nullable | Max 50 items |
 | `account_denied` | `int4` | Nullable | Number of authentication denials, min: 0 |
 | `deleted_timestamp` | `timestamptz` | Nullable |  |
+| `studid_entity_id` | `text` | Nullable | Identity provider (SSO) entity ID |
+| `studid_identifier` | `text` | Nullable | Student's identifier at the identity provider |
 
 - zipcode or both latitude_approx and longitude_approx required
+- Unique: studid_entity_id + studid_identifier (when studid_identifier is not NULL)
+- edu_email is also unique case-insensitively
 
 ## Table `enrolments`
 
@@ -226,6 +230,7 @@
 | `degree_seeking` | `bool` |  | Default: true |
 | `first_semester` | `int4` | Nullable | FK --> Sessions(session_id), First session at school |
 | `last_semester` | `int4` | Nullable | FK --> Sessions(session_id), Anticipated last session at school |
+| `degree_level` | `text` | Nullable | Length: 1–100 (after trimming whitespace) |
 
 - Unique: student_id + school_id
 - At most one primary enrolment per student
@@ -382,8 +387,11 @@
 | `reviewed_time` | `timestamptz` | Nullable | At or after submitted_time |
 | `last_resend` | `timestamptz` | Nullable |  |
 | `resend_count` | `int4` | Nullable | Min: 0 |
+| `method` | `text` |  | Default: "manual" |
+| `reason` | `text` | Nullable |  |
 
 - documents cleared after "pending" --> "approved" / "denied", denial increments students.account_denied
+- The same status change also deletes the matching authentication_documents row, so a review closed any other way (SQL, scripts) cannot leave an uploaded document behind
 
 ## Table `notifications`
 
@@ -496,3 +504,182 @@
 
 - Registration required for student_id + offering_id
 
+## Table `auth_sessions`
+
+### Columns
+
+| Name | Type | Constraints | Notes |
+|------|------|-------------|-------|
+| `session_id` | `uuid` | Primary |  |
+| `username` | `text` |  | FK --> Users(username) |
+| `created_at` | `timestamptz` |  |  |
+| `expires_at` | `timestamptz` |  | After created_at |
+| `revoked_at` | `timestamptz` | Nullable |  |
+| `refresh_hash` | `text` | Nullable Unique | Hash of current refresh token |
+| `prev_refresh_hash` | `text` | Nullable | Hash of previous refresh token (rotation) |
+| `refresh_rotated_at` | `timestamptz` | Nullable |  |
+
+## Table `password_resets`
+
+### Columns
+
+| Name | Type | Constraints | Notes |
+|------|------|-------------|-------|
+| `token_hash` | `text` | Primary | Single-use reset link |
+| `username` | `text` | Unique | FK --> Users(username) |
+| `expires_at` | `timestamptz` |  |  |
+
+- Unique username: one active reset link per user
+
+## Table `appointments`
+
+### Columns
+
+| Name | Type | Constraints | Notes |
+|------|------|-------------|-------|
+| `appointment_id` | `int4` | Primary Identity |  |
+| `student_id` | `int4` |  | FK --> Students(student_id) |
+| `instructor_id` | `int4` |  | FK --> Instructors(instructor_id) |
+| `appointment_date` | `date` |  |  |
+| `appointment_time` | `time` |  |  |
+| `reason` | `varchar(300)` |  | Length: 1–300 (after trimming whitespace) |
+| `status` | `varchar(20)` |  | "pending" / "approved" / "rejected" / "cancelled", default: "pending" |
+| `created_at` | `timestamptz` |  |  |
+
+- Requests only; a request is not a confirmed professor booking
+
+## Table `authentication_documents`
+
+### Columns
+
+| Name | Type | Constraints | Notes |
+|------|------|-------------|-------|
+| `authentication_id` | `int4` | Primary | FK --> Authentications(authentication_id) |
+| `content` | `bytea` |  | Max 5 MiB (5,242,880 bytes) |
+
+- Uploaded verification documents are stored in the database for now (private, small files)
+- Deleted when the authentication is approved / denied
+
+## Table `enrollment_otps`
+
+### Columns
+
+| Name | Type | Constraints | Notes |
+|------|------|-------------|-------|
+| `student_id` | `int4` | Primary | FK --> Students(student_id) |
+| `email` | `text` |  | .edu email |
+| `code_hash` | `text` |  |  |
+| `failures` | `int4` |  | 0–3, default: 0 |
+| `expires_at` | `timestamptz` |  |  |
+| `last_sent` | `timestamptz` |  |  |
+| `consumed` | `bool` |  | Default: false |
+| `school_id` | `int4` | Nullable | FK --> Schools(school_id) |
+| `challenge_id` | `uuid` | Nullable |  |
+| `locked_until` | `timestamptz` | Nullable |  |
+
+## Table `captcha_challenges`
+
+### Columns
+
+| Name | Type | Constraints | Notes |
+|------|------|-------------|-------|
+| `signature` | `text` | Primary |  |
+| `action` | `text` |  |  |
+| `expires_at` | `timestamptz` |  |  |
+
+## Table `studid_verifications`
+
+### Columns
+
+| Name | Type | Constraints | Notes |
+|------|------|-------------|-------|
+| `student_id` | `int4` | Primary | FK --> Students(student_id) |
+| `verification_id` | `uuid` | Unique |  |
+| `secret_token` | `text` |  |  |
+| `expires_at` | `timestamptz` |  | Default: 1 hour after creation |
+| `school_id` | `int4` | Nullable | FK --> Schools(school_id) |
+
+## Table `student_sso_evidence`
+
+### Columns
+
+| Name | Type | Constraints | Notes |
+|------|------|-------------|-------|
+| `student_id` | `int4` | Primary | FK --> Students(student_id) |
+| `school_id` | `int4` |  | FK --> Schools(school_id) |
+| `entity_id` | `text` |  | Identity provider entity ID |
+| `identifier` | `text` | Nullable |  |
+| `affiliations` | `_text` |  |  |
+| `expires_at` | `timestamptz` |  |  |
+
+## Table `verification_flags`
+
+### Columns
+
+| Name | Type | Constraints | Notes |
+|------|------|-------------|-------|
+| `student_id` | `int4` | Primary | FK --> Students(student_id) |
+| `school_id` | `int4` |  | FK --> Schools(school_id) |
+| `email` | `text` |  | .edu email |
+| `reasons` | `_text` |  | Min 1 item |
+| `created_at` | `timestamptz` |  |  |
+
+## Table `chat_conversations`
+
+### Columns
+
+| Name | Type | Constraints | Notes |
+|------|------|-------------|-------|
+| `conversation_id` | `int8` | Primary Identity |  |
+| `school_id` | `int4` |  | FK --> Schools(school_id) |
+| `conversation_type` | `text` |  | "direct" / "group" |
+| `conversation_name` | `varchar(75)` | Nullable | Required (non-blank) for group conversations |
+| `direct_user_1` | `text` | Nullable | FK --> Users(username), NULL for group conversations |
+| `direct_user_2` | `text` | Nullable | FK --> Users(username), NULL for group conversations |
+| `created_by` | `text` |  | FK --> Users(username) |
+| `created_at` | `timestamptz` |  |  |
+
+- Direct conversations require both direct_user_1 and direct_user_2, with direct_user_1 < direct_user_2 (alphabetical order, so each pair has one canonical ordering)
+- Unique: school_id + direct_user_1 + direct_user_2
+- Separate from groups/memberships
+
+## Table `chat_members`
+
+### Columns
+
+| Name | Type | Constraints | Notes |
+|------|------|-------------|-------|
+| `conversation_id` | `int8` | Primary | FK --> Chat_conversations(conversation_id) |
+| `username` | `text` | Primary | FK --> Users(username) |
+| `member_role` | `text` |  | "owner" / "member", default: "member" |
+| `joined_at` | `timestamptz` |  |  |
+
+- Only the two declared participants can be members of a direct conversation (enforced by trigger)
+
+## Table `chat_messages`
+
+### Columns
+
+| Name | Type | Constraints | Notes |
+|------|------|-------------|-------|
+| `message_id` | `int8` | Primary Identity |  |
+| `conversation_id` | `int8` |  | FK --> Chat_conversations(conversation_id) |
+| `sender_username` | `text` |  | FK --> Users(username) |
+| `message_text` | `text` |  | Not blank, max length: 2000 |
+| `sent_at` | `timestamptz` |  |  |
+
+## Table `chat_socket_tickets`
+
+### Columns
+
+| Name | Type | Constraints | Notes |
+|------|------|-------------|-------|
+| `ticket_hash` | `bpchar(64)` | Primary | Lowercase hex (SHA-256 style) hash of the ticket ID |
+| `conversation_id` | `int8` |  | FK --> Chat_conversations(conversation_id) |
+| `username` | `text` |  | FK --> Users(username) |
+| `session_id` | `uuid` |  | Auth session the ticket was issued for |
+| `issued_at` | `timestamptz` |  |  |
+| `expires_at` | `timestamptz` |  | After issued_at |
+| `consumed_at` | `timestamptz` | Nullable | NULL until used |
+
+- Single-use WebSocket connection tickets. Only a hash of the ticket ID is stored, never the original JWT
